@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -39,6 +40,14 @@ type Session struct {
 	Remember   bool      `json:"remember"`
 	LastSeenAt time.Time `json:"last_seen_at"`
 	IPHash     string    `json:"ip_h"`
+}
+
+// SessionSummary is the safe account-security view of a session. It excludes
+// the session secret and CSRF token.
+type SessionSummary struct {
+	Member, SID, IPHash              string
+	CreatedAt, LastSeenAt, ExpiresAt time.Time
+	Remember                         bool
 }
 
 // ErrBadCredentials is returned for any login failure (unknown user OR wrong
@@ -152,6 +161,12 @@ func (a *Service) CreateSession(userID uint64, remember bool, ip string) (*Sessi
 	if err := a.s.PutJSON("session:"+sid, sess); err != nil {
 		return nil, err
 	}
+	a.s.ZAddIdx("idx:sessions:"+fmt.Sprint(userID), float64(now.UnixNano()), sessionMember(sid))
+	if err := a.s.PutJSON("session-index:"+fmt.Sprint(userID)+":"+fmt.Sprintf("%016x", sessionMember(sid)), sid); err != nil {
+		a.s.ZRem("idx:sessions:"+fmt.Sprint(userID), sessionMember(sid))
+		a.s.Delete("session:" + sid)
+		return nil, err
+	}
 	return sess, nil
 }
 
@@ -164,7 +179,7 @@ func (a *Service) GetSession(sid string) *Session {
 		return nil
 	}
 	if time.Now().UTC().After(sess.ExpiresAt) {
-		a.s.Delete("session:" + sid)
+		a.DestroySession(sid)
 		return nil
 	}
 	// Touch last_seen (bounded: once a minute).
@@ -177,7 +192,70 @@ func (a *Service) GetSession(sid string) *Session {
 
 // DestroySession removes the session record (logout).
 func (a *Service) DestroySession(sid string) {
+	var sess Session
+	if ok, _ := a.s.GetJSON("session:"+sid, &sess); ok {
+		a.removeSessionIndex(sess.UserID, sid)
+	}
 	a.s.Delete("session:" + sid)
+}
+
+func sessionMember(sid string) uint64 {
+	h := sha256.Sum256([]byte("ignisforum-session:" + sid))
+	return binary.BigEndian.Uint64(h[:8])
+}
+
+func (a *Service) removeSessionIndex(userID uint64, sid string) {
+	m := sessionMember(sid)
+	a.s.ZRem("idx:sessions:"+fmt.Sprint(userID), m)
+	a.s.Delete("session-index:" + fmt.Sprint(userID) + ":" + fmt.Sprintf("%016x", m))
+}
+
+// ListSessions returns live sessions newest first and lazily removes stale
+// index entries. The returned summaries never contain CSRF or session secrets.
+func (a *Service) ListSessions(userID uint64, limit int) []SessionSummary {
+	if limit <= 0 || limit > 50 {
+		limit = 50
+	}
+	ids := a.s.ZTop("idx:sessions:"+fmt.Sprint(userID), limit)
+	result := make([]SessionSummary, 0, len(ids))
+	for _, member := range ids {
+		var sid string
+		key := "session-index:" + fmt.Sprint(userID) + ":" + fmt.Sprintf("%016x", member)
+		if ok, _ := a.s.GetJSON(key, &sid); !ok || sid == "" {
+			a.s.ZRem("idx:sessions:"+fmt.Sprint(userID), member)
+			continue
+		}
+		sess := a.GetSession(sid)
+		if sess == nil || sess.UserID != userID {
+			continue
+		}
+		result = append(result, SessionSummary{Member: fmt.Sprintf("%016x", member), SID: sid, IPHash: sess.IPHash, CreatedAt: sess.CreatedAt, LastSeenAt: sess.LastSeenAt, ExpiresAt: sess.ExpiresAt, Remember: sess.Remember})
+	}
+	return result
+}
+
+// RevokeSession removes one session selected by its opaque index member.
+func (a *Service) RevokeSession(userID uint64, member string) bool {
+	var sid string
+	key := "session-index:" + fmt.Sprint(userID) + ":" + member
+	if ok, _ := a.s.GetJSON(key, &sid); !ok || sid == "" {
+		return false
+	}
+	sess := a.GetSession(sid)
+	if sess == nil || sess.UserID != userID {
+		return false
+	}
+	a.DestroySession(sid)
+	return true
+}
+
+// RevokeOtherSessions removes every session belonging to the user except keep.
+func (a *Service) RevokeOtherSessions(userID uint64, keep string) {
+	for _, sess := range a.ListSessions(userID, 1000) {
+		if sess.SID != keep {
+			a.DestroySession(sess.SID)
+		}
+	}
 }
 
 // ValidateCSRF is a constant-time comparison against the session token.

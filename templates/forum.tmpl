@@ -1,6 +1,6 @@
 {{define "forum"}}
 {{template "header" .}}
-<div class="toolbar">
+<div class="page-heading forum-heading">
   <h1>{{.Node.Title}}</h1>
   {{if .CanThread}}<a class="btn btn-primary" href="/f/{{.Node.ID}}/new">{{.Locale.Text "forum.new"}}</a>{{end}}
 </div>

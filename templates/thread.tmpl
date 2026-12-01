@@ -1,13 +1,13 @@
 {{define "thread"}}
 {{template "header" .}}
 {{$page := .}}
-<div class="toolbar">
+<div class="thread-toolbar">
 <h1>{{if .ThreadPrefix}}<span class="thread-prefix">{{.ThreadPrefix}}</span> {{end}}{{.Thread.Title}}</h1>
-  <a class="btn" href="/f/{{.Thread.NodeID}}">{{.Locale.Text "thread.back"}}</a>
+  <div class="thread-actions"><a class="btn" href="/f/{{.Thread.NodeID}}">{{.Locale.Text "thread.back"}}</a>
   {{if .Me}}<form method="post" action="/t/{{.Thread.ID}}/follow" class="thread-follow-form">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <button class="btn{{if .Following}} btn-primary{{end}}" type="submit">{{if .Following}}{{.Locale.Text "thread.unfollow"}}{{else}}{{.Locale.Text "thread.follow"}}{{end}}</button>
-  </form>{{end}}
+  </form>{{end}}</div>
 </div>
 {{if .FormNotice}}<div class="panel" role="status">{{.FormNotice}}</div>{{end}}
 {{if or .CanModerateThread .CanLockThread .CanRenameThread .CanStickyThread .CanRetagThread}}
@@ -154,7 +154,7 @@
 {{define "newthread"}}
 {{template "header" .}}
 <h1>{{.Locale.Text "newthread.heading" .Node.Title}}</h1>
-<form method="post" action="/f/{{.Node.ID}}/new" style="max-width:720px">
+<form class="composer composer-new-thread" method="post" action="/f/{{.Node.ID}}/new">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <div class="form-row"><label for="thread-title">{{.Locale.Text "newthread.title"}}</label><input id="thread-title" type="text" name="title" required maxlength="160" placeholder="{{.Locale.Text "newthread.title_hint"}}"></div>
   <div class="form-row"><label for="thread-message">{{.Locale.Text "newthread.message"}}</label><textarea id="thread-message" name="message" rows="8" required placeholder="{{.Locale.Text "newthread.message_hint"}}"></textarea></div>

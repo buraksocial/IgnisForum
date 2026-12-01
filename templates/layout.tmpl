@@ -7,16 +7,17 @@
 <link rel="stylesheet" href="/s/{{.ThemeID}}/style.css?v={{.ThemeVersion}}">
 </head>
 <body>
+<a class="skip-link" href="#main-content">{{.Locale.Text "nav.skip"}}</a>
 <header class="site-header"><div class="container inner">
 <a class="logo" href="/">Ignis<span>Forum</span></a>
 <details class="mobile-nav">
-  <summary aria-label="{{.Locale.Text "nav.menu"}}"><span class="mobile-nav-icon" aria-hidden="true">☰</span><span class="sr-only">{{.Locale.Text "nav.menu"}}</span></summary>
+  <summary aria-label="{{.Locale.Text "nav.menu"}}"><svg class="mobile-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="sr-only">{{.Locale.Text "nav.menu"}}</span></summary>
   <div class="mobile-nav-panel">
     <nav class="mobile-nav-links" aria-label="{{.Locale.Text "nav.menu"}}">
       <a href="/" class="{{if eq .Nav "home"}}active{{end}}">{{.Locale.Text "nav.forums"}}</a>
       <a href="/latest" class="{{if eq .Nav "latest"}}active{{end}}">{{.Locale.Text "nav.latest"}}</a>
       <a href="/search" class="{{if eq .Nav "search"}}active{{end}}">{{.Locale.Text "nav.search"}}</a>
-       {{if .Me}}<a href="/notifications" class="{{if eq .Nav "notifications"}}active{{end}}">{{.Locale.Text "nav.notifications"}}{{if gt .UnreadNotifications 0}} <span class="notification-badge">{{.UnreadNotifications}}</span>{{end}}</a>{{end}}
+       {{if .Me}}<a href="/notifications" class="{{if eq .Nav "notifications"}}active{{end}}">{{template "notification-label" .}}</a>{{end}}
        {{if or .CanModerateReports .CanApprovePosts}}<a href="/admin/reports">{{.Locale.Text "moderation.queue"}}</a>{{end}}
        {{if .Admin}}<a href="/admin" class="{{if eq .Nav "admin"}}active{{end}}">{{.Locale.Text "nav.admin"}}</a>{{end}}
     </nav>
@@ -41,29 +42,37 @@
   <a href="/" class="{{if eq .Nav "home"}}active{{end}}">{{.Locale.Text "nav.forums"}}</a>
   <a href="/latest" class="{{if eq .Nav "latest"}}active{{end}}">{{.Locale.Text "nav.latest"}}</a>
   <a href="/search" class="{{if eq .Nav "search"}}active{{end}}">{{.Locale.Text "nav.search"}}</a>
-  {{if .Me}}<a href="/notifications" class="{{if eq .Nav "notifications"}}active{{end}}">{{.Locale.Text "nav.notifications"}}{{if gt .UnreadNotifications 0}} <span class="notification-badge">{{.UnreadNotifications}}</span>{{end}}</a>{{end}}
+  {{if .Me}}<a href="/notifications" class="{{if eq .Nav "notifications"}}active{{end}}">{{template "notification-label" .}}</a>{{end}}
   {{if or .CanModerateReports .CanApprovePosts}}<a href="/admin/reports">{{.Locale.Text "moderation.queue"}}</a>{{end}}
   {{if .Admin}}<a href="/admin" class="{{if eq .Nav "admin"}}active{{end}}">{{.Locale.Text "nav.admin"}}</a>{{end}}
 </nav>
 <div class="hdr-user">
   <details class="theme-menu"><summary>{{.Locale.Text "theme.menu"}}</summary><div class="theme-menu-items">{{range .ThemeOptions}}<a href="/theme/{{.ID}}?next={{$.ThemeBack}}">{{.Name}}</a>{{end}}</div></details>
   <button class="theme-toggle" title="{{.Locale.Text "theme.toggle"}}" onclick="(function(){var h=document.documentElement;h.dataset.colorScheme=h.dataset.colorScheme==='dark'?'light':'dark';try{localStorage.setItem('ignis-theme',h.dataset.colorScheme)}catch(e){}})()">◐</button>
-  {{if .Me}}
-  <form method="post" action="/logout" style="display:inline">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <a class="btn" href="/members/{{.Me.ID}}">{{.Me.Username}}</a>
-    <button type="submit" class="btn">{{.Locale.Text "nav.logout"}}</button>
-  </form>
+   {{if .Me}}
+   <details class="user-menu">
+     <summary><span class="user-avatar" aria-hidden="true">{{slice .Me.Username 0 1}}</span><span>{{.Me.Username}}</span><span class="user-menu-caret" aria-hidden="true">⌄</span></summary>
+     <div class="user-menu-items">
+       <a href="/members/{{.Me.ID}}">{{.Locale.Text "nav.profile"}}</a>
+       <a href="/account/password">{{.Locale.Text "account.password_title"}}</a>
+       <a href="/conversations">{{.Locale.Text "conversation.title"}}</a>
+       <a href="/notifications">{{template "notification-label" .}}</a>
+       {{if .Admin}}<a href="/admin">{{.Locale.Text "nav.admin"}}</a>{{end}}
+       <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">{{.Locale.Text "nav.logout"}}</button></form>
+     </div>
+   </details>
   {{else}}
   <a class="btn" href="/login">{{.Locale.Text "nav.login"}}</a>
   <a class="btn btn-primary" href="/register">{{.Locale.Text "nav.register"}}</a>
   {{end}}
 </div>
 </div></header>
-<div class="container">
+<main id="main-content" class="container">
 {{if .Rebuilding}}<div class="rebuilding-banner">{{.Locale.Text "layout.rebuilding"}}</div>{{end}}
 <nav class="breadcrumb"><a href="/">{{.Locale.Text "nav.home"}}</a>{{range .Crumbs}}{{if .URL}} › <a href="{{.URL}}">{{.Title}}</a>{{else}} › {{.Title}}{{end}}{{end}}</nav>
 {{end}}
+
+{{define "notification-label"}}{{.Locale.Text "nav.notifications"}}{{with add .UnreadNotifications .UnreadConversations}} <span class="notification-badge">{{.}}</span>{{end}}{{end}}
 
 {{define "pager"}}
 {{if gt .TotalPages 1}}<div class="pager">
@@ -73,7 +82,7 @@
 </div>{{end}}
 {{end}}
 
-{{define "footer"}}</div>
+{{define "footer"}}</main>
 <footer class="site-footer"><div class="container inner">
 <span>IgnisForum — <a href="https://github.com/buraksocial/IgnisForum">{{.Locale.Text "footer.source"}}</a> · {{.Locale.Text "footer.powered"}} <a href="https://github.com/buraksocial/IgnisDB-Go">IgnisDB-Go</a></span>
 <span>{{.Version}}</span>

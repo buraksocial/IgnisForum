@@ -1,0 +1,53 @@
+{{define "conversations"}}
+{{template "header" .}}
+<div class="page-heading"><div><h1>{{.Locale.Text "conversation.title"}}</h1><p class="page-lede">{{.Locale.Text "conversation.lede"}}</p></div><a class="btn btn-primary" href="/conversations/new">{{.Locale.Text "conversation.new"}}</a></div>
+{{if .Conversations}}<section class="conversation-list">{{range .Conversations}}<a class="panel conversation-row" href="/conversations/{{.ID}}"><div><strong>{{.Subject}}</strong><span class="muted">{{$.Locale.Text "conversation.with" .Other}}</span>{{if .Unread}}<span class="muted">{{$.Locale.Text "conversation.unread"}}</span>{{end}}</div><time>{{$.Locale.Ago .UpdatedAt $.Now}}</time></a>{{end}}</section>{{else}}<p class="empty">{{.Locale.Text "conversation.empty"}}</p>{{end}}
+{{template "pager" .}}
+{{template "footer" .}}
+{{end}}
+
+{{define "conversation_new"}}
+{{template "header" .}}
+<section class="auth-shell">
+  <div class="auth-intro"><h1>{{.Locale.Text "conversation.new"}}</h1><p>{{.Locale.Text "conversation.new_lede"}}</p></div>
+  <div class="auth-card">
+    {{template "conversation-form-status" .}}
+    <form method="post" action="/conversations/new">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="form-row"><label for="recipient">{{.Locale.Text "conversation.recipient"}}</label><input id="recipient" name="recipient" required maxlength="30" autocomplete="off" value="{{.MessageDraft.Recipient}}"></div>
+      <div class="form-row"><label for="subject">{{.Locale.Text "conversation.subject"}}</label><input id="subject" name="subject" required maxlength="160" value="{{.MessageDraft.Subject}}"></div>
+      <div class="form-row"><label for="body">{{.Locale.Text "conversation.message"}}</label><textarea id="body" name="body" required maxlength="20000" rows="8">{{.MessageDraft.Body}}</textarea></div>
+      {{template "conversation-form-actions" .}}
+    </form>
+  </div>
+</section>
+{{template "footer" .}}
+{{end}}
+
+{{define "conversation"}}
+{{template "header" .}}
+<div class="page-heading"><div><h1>{{.Conversation.Subject}}</h1><p class="page-lede">{{.Locale.Text "conversation.with" .Conversation.Other}}</p></div><a class="btn" href="/conversations">{{.Locale.Text "conversation.back"}}</a></div>
+<section class="conversation-messages">{{range .Conversation.Messages}}<article class="panel conversation-message{{if .Mine}} mine{{end}}"><div class="conversation-message-head"><strong>{{.Author}}</strong><time>{{$.Locale.Ago .CreatedAt $.Now}}</time></div><p>{{.Body}}</p></article>{{end}}</section>
+{{template "pager" .}}
+<form class="panel conversation-reply" method="post" action="/conversations/{{.Conversation.ID}}/reply">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{template "conversation-form-status" .}}
+  <label for="conversation-body">{{.Locale.Text "conversation.reply"}}</label>
+  <textarea id="conversation-body" name="body" required maxlength="20000" rows="5">{{.MessageDraft.Body}}</textarea>
+  {{template "conversation-form-actions" .}}
+</form>
+{{template "footer" .}}
+{{end}}
+
+{{define "conversation-form-status"}}
+{{if .FormError}}<p class="alert alert-error" role="alert">{{.FormError}}</p>{{end}}
+{{if .FormNotice}}<p class="muted" role="status">{{.FormNotice}}</p>{{end}}
+{{end}}
+
+{{define "conversation-form-actions"}}
+<div class="auth-actions">
+  <button class="btn btn-primary" type="submit" name="action" value="send">{{.Locale.Text "conversation.send"}}</button>
+  <button class="btn" type="submit" name="action" value="save_draft" formnovalidate>{{.Locale.Text "conversation.draft_save"}}</button>
+  {{if .HasMessageDraft}}<button class="btn" type="submit" name="action" value="discard_draft" formnovalidate>{{.Locale.Text "conversation.draft_discard"}}</button>{{end}}
+</div>
+{{end}}

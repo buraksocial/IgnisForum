@@ -137,6 +137,31 @@ func TestThreadLifecycle(t *testing.T) {
 	}
 }
 
+func TestConversationLifecycle(t *testing.T) {
+	s, _ := openTestStore(t)
+	r := New(s)
+	conv, err := r.Conversations.Create(10, 20, "Merhaba", "İlk özel mesaj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Conversations.List(20, 0, 10)) != 1 {
+		t.Fatal("recipient conversation index missing")
+	}
+	msgs, err := r.Conversations.Messages(20, conv.ID, 0, 10)
+	if err != nil || len(msgs) != 1 || msgs[0].AuthorID != 10 {
+		t.Fatalf("messages = %+v, err=%v", msgs, err)
+	}
+	if _, err := r.Conversations.Messages(30, conv.ID, 0, 10); err != ErrConversationAccess {
+		t.Fatalf("unauthorized access err=%v", err)
+	}
+	if _, err := r.Conversations.Reply(20, conv.ID, "Yanıt"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.Conversations.Messages(10, conv.ID, 0, 10); len(got) != 2 {
+		t.Fatalf("reply count = %d", len(got))
+	}
+}
+
 func TestThreadTagsRebuildIndexes(t *testing.T) {
 	s, _ := openTestStore(t)
 	r := New(s)

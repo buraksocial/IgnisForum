@@ -1,6 +1,7 @@
 {{define "notifications"}}
 {{template "header" .}}
 <div class="toolbar"><h1>{{.Locale.Text "nav.notifications"}}</h1><span>{{.Locale.Text "notifications.unread" .UnreadNotifications}}</span></div>
+{{if .UnreadConversations}}<p><a href="/conversations">{{.Locale.Count "conversation.unread_count" .UnreadConversations}}</a></p>{{end}}
 {{if .Notifications}}
 <section class="notification-list">
   {{range .Notifications}}<article class="notification{{if not .Read}} unread{{end}}">

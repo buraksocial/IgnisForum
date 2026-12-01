@@ -1,8 +1,10 @@
 {{define "login"}}
 {{template "header" .}}
-<h1>{{.Locale.Text "auth.login"}}</h1>
-{{if .FormError}}<div class="alert alert-error">{{.FormError}}</div>{{end}}
-<form method="post" action="/login" style="max-width:420px">
+<section class="auth-shell">
+  <div class="auth-intro"><p class="auth-kicker">IgnisForum</p><h1>{{.Locale.Text "auth.login"}}</h1><p>{{.Locale.Text "auth.login_lede"}}</p></div>
+  <div class="auth-card">
+  {{if .FormError}}<div class="alert alert-error" role="alert">{{.FormError}}</div>{{end}}
+  <form method="post" action="/login">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="next" value="{{.RedirectBack}}">
   <div class="form-row"><label for="login-identity">{{.Locale.Text "auth.identity"}}</label>
@@ -10,17 +12,20 @@
   <div class="form-row"><label for="login-password">{{.Locale.Text "auth.password"}}</label>
     <input id="login-password" type="password" name="password" required maxlength="200" autocomplete="current-password"></div>
   <div class="form-row"><label class="chk"><input type="checkbox" name="remember" value="1" {{if .Remember}}checked{{end}}> {{.Locale.Text "auth.remember"}}</label></div>
-  <div class="form-row"><button type="submit" class="btn btn-primary">{{.Locale.Text "auth.login"}}</button>
+  <div class="auth-actions"><button type="submit" class="btn btn-primary">{{.Locale.Text "auth.login"}}</button>
     <a class="btn" href="/register">{{.Locale.Text "auth.register"}}</a></div>
-</form>
+  </form></div>
+</section>
 {{template "footer" .}}
 {{end}}
 
 {{define "register"}}
 {{template "header" .}}
-<h1>{{.Locale.Text "auth.register"}}</h1>
-{{if .FormError}}<div class="alert alert-error">{{.FormError}}</div>{{end}}
-<form method="post" action="/register" style="max-width:420px">
+<section class="auth-shell">
+  <div class="auth-intro"><p class="auth-kicker">IgnisForum</p><h1>{{.Locale.Text "auth.register"}}</h1><p>{{.Locale.Text "auth.register_lede"}}</p></div>
+  <div class="auth-card">
+  {{if .FormError}}<div class="alert alert-error" role="alert">{{.FormError}}</div>{{end}}
+  <form method="post" action="/register">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <div class="form-row"><label for="register-username">{{.Locale.Text "auth.username"}}</label>
     <input id="register-username" type="text" name="username" required minlength="2" maxlength="30" autocomplete="username" placeholder="{{.Locale.Text "auth.username_hint"}}"></div>
@@ -28,9 +33,10 @@
     <input id="register-email" type="email" name="email" required maxlength="160" autocomplete="email"></div>
   <div class="form-row"><label for="register-password">{{.Locale.Text "auth.password"}}</label>
     <input id="register-password" type="password" name="password" required minlength="8" maxlength="200" autocomplete="new-password" placeholder="{{.Locale.Text "auth.password_hint"}}"></div>
-  <div class="form-row"><button type="submit" class="btn btn-primary">{{.Locale.Text "auth.create"}}</button>
+  <div class="auth-actions"><button type="submit" class="btn btn-primary">{{.Locale.Text "auth.create"}}</button>
     <a class="btn" href="/login">{{.Locale.Text "nav.login"}}</a></div>
-</form>
+  </form></div>
+</section>
 {{template "footer" .}}
 {{end}}
 

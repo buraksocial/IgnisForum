@@ -106,10 +106,16 @@ func buildRouter(srv *Server) chi.Router {
 	rr.Get("/latest", srv.latest)
 	rr.Get("/notifications", srv.notificationsPage)
 	rr.Post("/notifications/{notificationID}/read", srv.markNotificationRead)
+	rr.Get("/conversations", srv.conversationsPage)
+	rr.Get("/conversations/new", srv.newConversationForm)
+	rr.Post("/conversations/new", srv.createConversation)
+	rr.Get("/conversations/{conversationID}", srv.conversationPage)
+	rr.Post("/conversations/{conversationID}/reply", srv.replyConversation)
 	rr.Get("/search", srv.search)
 	rr.Get("/members/search", srv.searchMembers)
 	rr.Get("/members/{userID}", srv.memberProfile)
 	rr.Post("/members/{userID}/profile", srv.saveMemberProfile)
+	rr.Post("/members/{userID}/message-block", srv.setMessageBlock)
 	rr.Post("/members/{userID}/moderate", srv.moderateUser)
 	rr.Get("/tags/{slug}", srv.tagThreads)
 	rr.Get("/f/{nodeID}", srv.forum)
@@ -135,6 +141,10 @@ func buildRouter(srv *Server) chi.Router {
 	rr.Get("/register", srv.registerForm)
 	rr.Post("/register", srv.registerSubmit)
 	rr.Post("/logout", srv.logout)
+	rr.Get("/account/password", srv.passwordForm)
+	rr.Post("/account/password", srv.passwordSubmit)
+	rr.Get("/account/sessions", srv.sessionsPage)
+	rr.Post("/account/sessions/revoke", srv.revokeSession)
 	rr.Get("/admin", srv.adminHome)
 	rr.Get("/admin/appearance", srv.adminAppearance)
 	rr.Post("/admin/appearance", srv.saveAppearance)
@@ -253,6 +263,7 @@ type pageData struct {
 	CSRF                string
 	Admin               bool
 	UnreadNotifications int
+	UnreadConversations int
 	Flashes             []string
 
 	// home / latest
@@ -299,15 +310,16 @@ type pageData struct {
 	CanSuspendUser     bool
 
 	// auth forms
-	FormError     string
-	FormNotice    string
-	Remember      bool
-	RedirectBack  string
-	ThemeID       string
-	ThemeVersion  string
-	ThemeOptions  []ThemeOption
-	ThemeBack     string
-	PluginNotices []string
+	FormError       string
+	FormNotice      string
+	PasswordChanged bool
+	Remember        bool
+	RedirectBack    string
+	ThemeID         string
+	ThemeVersion    string
+	ThemeOptions    []ThemeOption
+	ThemeBack       string
+	PluginNotices   []string
 
 	// administration
 	AdminNodes          []adminNodeOption
@@ -330,6 +342,12 @@ type pageData struct {
 	Tags                []tagView
 	Poll                *pollView
 	Notifications       []notificationView
+	Sessions            []sessionView
+	Conversations       []conversationView
+	Conversation        *conversationDetail
+	MessageDraft        repo.ConversationDraft
+	HasMessageDraft     bool
+	MessageBlocked      bool
 }
 
 type profilePostRow struct {
@@ -374,6 +392,28 @@ type notificationView struct {
 	ThreadID           uint64
 	CreatedAt          time.Time
 	Read               bool
+}
+type sessionView struct {
+	Member, IPHash                   string
+	CreatedAt, LastSeenAt, ExpiresAt time.Time
+	Remember, Current                bool
+}
+type conversationView struct {
+	ID                      uint64
+	Subject, Preview, Other string
+	UpdatedAt               time.Time
+	Unread                  bool
+}
+type conversationDetail struct {
+	ID       uint64
+	Subject  string
+	Other    string
+	Messages []conversationMessageView
+}
+type conversationMessageView struct {
+	Author, Body string
+	CreatedAt    time.Time
+	Mine         bool
 }
 
 type adminNodeOption struct {
@@ -519,6 +559,7 @@ func (srv *Server) base(r *http.Request, title, nav string, crumbs []Crumb) *pag
 				srv.presence.touch(d.Me.ID, d.Now)
 			}
 			d.UnreadNotifications = srv.Repos.Notifications.UnreadCount(d.Me.ID)
+			d.UnreadConversations = srv.Repos.Conversations.UnreadCount(d.Me.ID)
 		}
 	}
 	themeID := ""
@@ -575,6 +616,176 @@ func (srv *Server) markNotificationRead(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	http.Redirect(w, r, "/notifications", http.StatusSeeOther)
+}
+
+func (srv *Server) conversationsPage(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	title := srv.uiLocale().Text("conversation.title")
+	d := srv.base(r, title, "", []Crumb{{Title: title}})
+	c := srv.Repos.Conversations
+	setConversationPage(r, d, c.Count(me.ID))
+	for _, conv := range c.List(me.ID, (d.Page-1)*pageSize, pageSize) {
+		other := uint64(0)
+		for _, id := range conv.Participants {
+			if id != me.ID {
+				other = id
+				break
+			}
+		}
+		d.Conversations = append(d.Conversations, conversationView{ID: conv.ID, Subject: conv.Subject, Other: srv.username(other), UpdatedAt: conv.UpdatedAt, Unread: c.Unread(me.ID, conv.ID)})
+	}
+	srv.render(w, "conversations", d)
+}
+
+func setConversationPage(r *http.Request, d *pageData, total int) {
+	d.TotalPages = pageCount(total, pageSize)
+	d.Page = min(parseInt(r, "p", 1), d.TotalPages)
+	d.PageWindow = pageWindow(d.Page, d.TotalPages)
+}
+
+func (srv *Server) newConversationForm(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	title := srv.uiLocale().Text("conversation.new")
+	d := srv.base(r, title, "", []Crumb{{Title: srv.uiLocale().Text("conversation.title")}, {Title: title}})
+	srv.loadMessageDraft(r, d, me.ID, 0)
+	srv.render(w, "conversation_new", d)
+}
+
+func (srv *Server) createConversation(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	title := srv.uiLocale().Text("conversation.new")
+	d := srv.base(r, title, "", []Crumb{{Title: srv.uiLocale().Text("conversation.title")}, {Title: title}})
+	fail := func(key string) {
+		d.FormError = d.Locale.Text(key)
+		w.WriteHeader(http.StatusBadRequest)
+		srv.render(w, "conversation_new", d)
+	}
+	if err := r.ParseForm(); err != nil || !csrfOK(r, r.PostForm.Get("csrf")) {
+		srv.deny(w, r, d.Locale.Text("auth.bad_csrf"))
+		return
+	}
+	d.MessageDraft = repo.ConversationDraft{Recipient: r.PostForm.Get("recipient"), Subject: r.PostForm.Get("subject"), Body: r.PostForm.Get("body")}
+	if srv.updateMessageDraft(w, r, me.ID, 0, d.MessageDraft) {
+		return
+	}
+	if ok, retry := srv.D.RL.Allow("conversation-create", itoa(me.ID), 5, time.Hour); !ok {
+		srv.tooMany(w, r, retry)
+		return
+	}
+	name := strings.TrimSpace(d.MessageDraft.Recipient)
+	if strings.Contains(name, "@") || len(name) > 30 {
+		fail("conversation.recipient_invalid")
+		return
+	}
+	recipient, ok := srv.D.Users.ByName(name)
+	if !ok || recipient.State != 0 || recipient.ID == me.ID {
+		fail("conversation.recipient_invalid")
+		return
+	}
+	conv, err := srv.Repos.Conversations.Create(me.ID, recipient.ID, d.MessageDraft.Subject, d.MessageDraft.Body)
+	if errors.Is(err, repo.ErrConversationBlocked) {
+		fail("conversation.recipient_invalid")
+		return
+	}
+	if err != nil {
+		fail("conversation.invalid")
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/conversations/%d", conv.ID), http.StatusSeeOther)
+}
+
+func (srv *Server) conversationPage(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	id := parseID(chi.URLParam(r, "conversationID"))
+	c := srv.Repos.Conversations
+	conv, ok := c.Get(id)
+	if !ok {
+		srv.notFound(w, r)
+		return
+	}
+	total, err := c.MessageCount(me.ID, id)
+	if err != nil {
+		srv.notFound(w, r)
+		return
+	}
+	title := conv.Subject
+	d := srv.base(r, title, "", []Crumb{{Title: srv.uiLocale().Text("conversation.title"), URL: "/conversations"}, {Title: title}})
+	setConversationPage(r, d, total)
+	msgs, err := c.Messages(me.ID, id, (d.Page-1)*pageSize, pageSize)
+	if err != nil {
+		srv.notFound(w, r)
+		return
+	}
+	if d.Page == 1 && len(msgs) > 0 && c.Unread(me.ID, id) {
+		if err := c.MarkRead(me.ID, id, msgs[0].ID); err != nil {
+			log.Printf("could not persist conversation read state: %v", err)
+		}
+		d.UnreadConversations = c.UnreadCount(me.ID)
+	}
+	other := uint64(0)
+	for _, uid := range conv.Participants {
+		if uid != me.ID {
+			other = uid
+			break
+		}
+	}
+	d.Conversation = &conversationDetail{ID: id, Subject: conv.Subject, Other: srv.username(other)}
+	srv.loadMessageDraft(r, d, me.ID, id)
+	for i := len(msgs) - 1; i >= 0; i-- {
+		msg := msgs[i]
+		d.Conversation.Messages = append(d.Conversation.Messages, conversationMessageView{Author: srv.username(msg.AuthorID), Body: msg.Body, CreatedAt: msg.CreatedAt, Mine: msg.AuthorID == me.ID})
+	}
+	srv.render(w, "conversation", d)
+}
+
+func (srv *Server) replyConversation(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	if err := r.ParseForm(); err != nil || !csrfOK(r, r.PostForm.Get("csrf")) {
+		srv.deny(w, r, srv.uiLocale().Text("auth.bad_csrf"))
+		return
+	}
+	id := parseID(chi.URLParam(r, "conversationID"))
+	if id == 0 {
+		srv.notFound(w, r)
+		return
+	}
+	body := r.PostForm.Get("body")
+	if srv.updateMessageDraft(w, r, me.ID, id, repo.ConversationDraft{Body: body}) {
+		return
+	}
+	if ok, retry := srv.D.RL.Allow("conversation-reply", itoa(me.ID), 30, time.Minute); !ok {
+		srv.tooMany(w, r, retry)
+		return
+	}
+	if _, err := srv.Repos.Conversations.Reply(me.ID, id, body); err != nil {
+		switch {
+		case errors.Is(err, repo.ErrConversationAccess):
+			srv.notFound(w, r)
+		case errors.Is(err, repo.ErrConversationBlocked):
+			srv.deny(w, r, srv.uiLocale().Text("conversation.reply_unavailable"))
+		case errors.Is(err, repo.ErrConversationInput):
+			http.Error(w, srv.uiLocale().Text("conversation.invalid_message"), http.StatusBadRequest)
+		default:
+			http.Error(w, srv.uiLocale().Text("conversation.reply_unavailable"), http.StatusInternalServerError)
+		}
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/conversations/%d", id), http.StatusSeeOther)
 }
 
 // can is the permission check seam (Effective is cached in perm.Engine).
@@ -1818,6 +2029,9 @@ func (srv *Server) memberProfile(w http.ResponseWriter, r *http.Request) {
 		profile.LastSeen = time.Time{}
 	}
 	d.Profile = &profile
+	if d.Me != nil && d.Me.ID != userID {
+		d.MessageBlocked, _ = srv.Repos.Conversations.MessageBlockedBy(d.Me.ID, userID)
+	}
 	d.CanSuspendUser = d.Me != nil && d.Me.ID != user.ID && srv.can(r, d.Me, perm.ScopeGlobal, 0, perm.KeyUserSuspend)
 	d.ProfilePostCount = srv.Repos.Posts.CountByUser(userID)
 	for _, id := range srv.Repos.Posts.RecentByUser(userID, 10) {
@@ -2139,6 +2353,89 @@ func (srv *Server) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: "ignis_sid", Value: "", Path: "/", MaxAge: -1})
 	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func (srv *Server) passwordForm(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	d := srv.base(r, srv.uiLocale().Text("account.password_title"), "", []Crumb{{Title: srv.uiLocale().Text("account.password_title")}})
+	srv.render(w, "password", d)
+}
+
+func (srv *Server) passwordSubmit(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	d := srv.base(r, srv.uiLocale().Text("account.password_title"), "", []Crumb{{Title: srv.uiLocale().Text("account.password_title")}})
+	fail := func(status int, key string) {
+		d.FormError = d.Locale.Text(key)
+		w.WriteHeader(status)
+		srv.render(w, "password", d)
+	}
+	if err := r.ParseForm(); err != nil || !csrfOK(r, r.FormValue("csrf")) {
+		fail(http.StatusForbidden, "auth.bad_csrf")
+		return
+	}
+	if ok, retry := srv.D.RL.Allow("change-password", itoa(me.ID), 5, 15*time.Minute); !ok {
+		srv.tooMany(w, r, retry)
+		return
+	}
+	if err := srv.D.Users.ChangePassword(me.ID, r.FormValue("current_password"), r.FormValue("new_password")); err != nil {
+		switch {
+		case errors.Is(err, auth.ErrCurrentPassword):
+			fail(http.StatusUnauthorized, "account.password_current_bad")
+		case errors.Is(err, auth.ErrShortPassword):
+			fail(http.StatusBadRequest, "auth.short_password")
+		default:
+			log.Printf("password change failed for user %d: %v", me.ID, err)
+			fail(http.StatusInternalServerError, "account.password_failed")
+		}
+		return
+	}
+	d.FormNotice = d.Locale.Text("account.password_saved")
+	srv.render(w, "password", d)
+}
+
+func (srv *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	title := srv.uiLocale().Text("account.sessions_title")
+	d := srv.base(r, title, "", []Crumb{{Title: title}})
+	current := ""
+	if sess := sessOf(r); sess != nil {
+		current = sess.SID
+	}
+	for _, sess := range srv.D.Auth.ListSessions(me.ID, 50) {
+		d.Sessions = append(d.Sessions, sessionView{Member: sess.Member, IPHash: sess.IPHash, CreatedAt: sess.CreatedAt, LastSeenAt: sess.LastSeenAt, ExpiresAt: sess.ExpiresAt, Remember: sess.Remember, Current: sess.SID == current})
+	}
+	srv.render(w, "sessions", d)
+}
+
+func (srv *Server) revokeSession(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	if err := r.ParseForm(); err != nil || !csrfOK(r, r.FormValue("csrf")) {
+		srv.deny(w, r, srv.uiLocale().Text("auth.bad_csrf"))
+		return
+	}
+	member := strings.TrimSpace(r.FormValue("member"))
+	if len(member) != 16 {
+		srv.notFound(w, r)
+		return
+	}
+	if _, err := hex.DecodeString(member); err != nil {
+		srv.notFound(w, r)
+		return
+	}
+	srv.D.Auth.RevokeSession(me.ID, member)
+	http.Redirect(w, r, "/account/sessions", http.StatusSeeOther)
 }
 
 // --- shared view helpers ---

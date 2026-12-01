@@ -218,6 +218,22 @@ type Notification struct {
 	Read      bool      `json:"read"`
 }
 
+type Conversation struct {
+	ID           uint64    `json:"id"`
+	Participants []uint64  `json:"participants"`
+	Subject      string    `json:"subject"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type ConversationMessage struct {
+	ID             uint64    `json:"id"`
+	ConversationID uint64    `json:"conversation_id"`
+	AuthorID       uint64    `json:"author_id"`
+	Body           string    `json:"body"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
 // LastPostRef is the denormalised "last post" card stored inside node/thread
 // blobs. It is what makes the forum index a single-blob render: no extra reads
 // per row for the last-post column.

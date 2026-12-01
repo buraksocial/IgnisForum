@@ -1,0 +1,15 @@
+{{define "sessions"}}
+{{template "header" .}}
+<section class="page-heading"><div><p class="eyebrow">{{.Locale.Text "account.security_kicker"}}</p><h1>{{.Locale.Text "account.sessions_title"}}</h1><p class="page-lede">{{.Locale.Text "account.sessions_lede"}}</p></div><a class="btn" href="/account/password">{{.Locale.Text "account.password_title"}}</a></section>
+<div class="session-list">
+{{if not .Sessions}}<div class="panel"><p class="muted">{{.Locale.Text "account.sessions_empty"}}</p></div>{{end}}
+{{range .Sessions}}
+<section class="panel session-card">
+  <div><strong>{{if .Current}}{{$.Locale.Text "account.session_current"}}{{else}}{{$.Locale.Text "account.session_device"}}{{end}}</strong><p class="muted">{{$.Locale.Text "account.session_ip"}}: {{.IPHash}}</p></div>
+  <dl class="session-meta"><div><dt>{{$.Locale.Text "account.session_created"}}</dt><dd>{{.CreatedAt.Format "2006-01-02 15:04"}}</dd></div><div><dt>{{$.Locale.Text "account.session_seen"}}</dt><dd>{{$.Locale.Ago .LastSeenAt $.Now}}</dd></div></dl>
+  <form method="post" action="/account/sessions/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="member" value="{{.Member}}"><button class="btn" type="submit">{{if .Current}}{{$.Locale.Text "account.session_logout"}}{{else}}{{$.Locale.Text "account.session_revoke"}}{{end}}</button></form>
+</section>
+{{end}}
+</div>
+{{template "footer" .}}
+{{end}}

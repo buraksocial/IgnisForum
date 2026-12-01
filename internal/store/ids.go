@@ -24,8 +24,10 @@ const (
 	TypeAdminAudit   = "admin_audit"
 	TypeGroup        = "group"
 	TypePrefix       = "prefix"
+	TypeConversation = "conversation"
+	TypeConvMessage  = "conversation_message"
 
-	numTypes         = 13
+	numTypes         = 15
 	slotUser         = 0
 	slotNode         = 1
 	slotThread       = 2
@@ -39,6 +41,8 @@ const (
 	slotAdminAudit   = 10
 	slotGroup        = 11
 	slotPrefix       = 12
+	slotConversation = 13
+	slotConvMessage  = 14
 )
 
 var typeSlots = map[string]int{
@@ -55,6 +59,8 @@ var typeSlots = map[string]int{
 	TypeAdminAudit:   slotAdminAudit,
 	TypeGroup:        slotGroup,
 	TypePrefix:       slotPrefix,
+	TypeConversation: slotConversation,
+	TypeConvMessage:  slotConvMessage,
 }
 
 // allocRecord is what meta:id_alloc persists: the global high-water mark plus

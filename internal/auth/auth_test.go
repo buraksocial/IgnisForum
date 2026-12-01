@@ -145,6 +145,44 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 }
 
+func TestSessionListingAndRevocation(t *testing.T) {
+	s := openStore(t)
+	a := NewService(s)
+	first, err := a.CreateSession(42, false, "203.0.113.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := a.CreateSession(42, true, "203.0.113.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := a.ListSessions(42, 10); len(got) != 2 {
+		t.Fatalf("ListSessions length = %d, want 2", len(got))
+	}
+	var secondMember string
+	for _, summary := range a.ListSessions(42, 10) {
+		if summary.IPHash == HashIP("203.0.113.2") {
+			secondMember = summary.Member
+		}
+	}
+	if secondMember == "" || !a.RevokeSession(42, secondMember) {
+		t.Fatal("RevokeSession did not revoke an indexed session")
+	}
+	if len(a.ListSessions(42, 10)) != 1 {
+		t.Fatal("revoked session remained listed")
+	}
+	if a.GetSession(first.SID) == nil && a.GetSession(second.SID) == nil {
+		t.Fatal("revocation removed both sessions")
+	}
+	a.RevokeOtherSessions(42, first.SID)
+	if a.GetSession(first.SID) == nil {
+		t.Fatal("keep session was revoked")
+	}
+	if a.GetSession(second.SID) != nil {
+		t.Fatal("other session survived revoke-all")
+	}
+}
+
 // TestRegisterLogin walks the happy path + every uniqueness/policy error.
 func TestRegisterLogin(t *testing.T) {
 	s := openStore(t)
@@ -221,6 +259,31 @@ func TestRegisterLogin(t *testing.T) {
 	}
 	if u.Username(999) != "" {
 		t.Error("Username(unknown) must be empty")
+	}
+}
+
+func TestChangePasswordVerifiesCurrentCredential(t *testing.T) {
+	s := openStore(t)
+	a := NewService(s)
+	u := NewUserRepo(a, NewRateLimiter(s))
+	usr, err := u.Register("passworduser", "password@example.test", "old-password-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(u.ChangePassword(usr.ID, "wrong-password", "new-password-123"), ErrCurrentPassword) {
+		t.Fatal("wrong current password was accepted")
+	}
+	if !errors.Is(u.ChangePassword(usr.ID, "old-password-123", "short"), ErrShortPassword) {
+		t.Fatal("short replacement password was accepted")
+	}
+	if err := u.ChangePassword(usr.ID, "old-password-123", "new-password-123"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := u.Login("passworduser", "old-password-123", false, "127.0.0.1"); !errors.Is(err, ErrBadCredentials) {
+		t.Fatal("old password still worked after change")
+	}
+	if _, _, err := u.Login("passworduser", "new-password-123", false, "127.0.0.1"); err != nil {
+		t.Fatalf("new password did not work: %v", err)
 	}
 }
 

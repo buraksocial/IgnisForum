@@ -109,6 +109,58 @@ The old forum and its MariaDB data remain authoritative until cutover acceptance
   load/rollback acceptance; then perform a controlled proxy cutover and verify
   the public domain.
 
+## Additional product-completion work
+
+The original workstreams cover migration and service safety. The following
+items are required for a complete XenForo-class community product and are
+tracked separately so feature work is not confused with cutover readiness.
+
+- [x] Add the first responsive UI pass: mobile forum cards, accessible menu,
+  auth layout, user menu, responsive thread controls and composer surfaces.
+- [ ] Add password reset with single-use, expiring, hashed tokens and a
+  pluggable delivery provider; never reveal whether an account exists.
+- [ ] Add verified-email state, verification tokens, resend throttling and
+  configurable registration verification policy.
+- [ ] Add account security settings: active sessions, revoke-one, revoke-all,
+  login history and optional administrator-enforced 2FA.
+- [x] Add authenticated password change with current-password verification,
+  Argon2id rehashing, CSRF protection and a per-user rate limit.
+- [x] Add active-session listing and per-session revocation with opaque
+  persisted indexes, CSRF protection and privacy-safe IP digests.
+- [x] Add member-controlled private-message blocking in both directions for
+  new conversations and replies, without removing existing message history.
+- [x] Save or discard private drafts for new messages and replies. Keep drafts
+  private to their authors, retain them on failed sends, and clear them after
+  successful sends. Verify drafts and message blocks survive a restart.
+- [x] Add the first private-conversation slice: participant authorization,
+  conversation/message indexes, rate limits and
+  responsive create/read/reply screens.
+- [x] Add numbered inbox and message-history pages, persistent per-member read
+  state, and in-app notification counts for unread private conversations. Verify
+  that read state and indexes survive restart and rebuild.
+- [ ] Add drafts and bookmarks for threads/posts with per-user indexes and
+  restore-safe rebuild hooks.
+- [ ] Add user warnings, warning history, expiry, moderator notes and a
+  graduated suspension/ban policy with audit records.
+- [ ] Add moderator tools for thread merge, split, move, bulk moderation and
+  reversible action history.
+- [ ] Add anti-spam controls: registration throttling, honeypot/CAPTCHA seam,
+  content flood limits, mention abuse limits and moderation escalation.
+- [ ] Add advanced search filters, unread-content view, similar-thread hints,
+  cursor pagination and search-index health reporting.
+- [ ] Add email notifications, notification preferences, mention/quote events
+  and SSE/WebSocket live updates with polling fallback.
+- [ ] Add image processing, thumbnails, MIME/content validation, malware-scan
+  seam, quotas, orphan cleanup and object-storage support.
+- [ ] Add SEO metadata, canonical URLs, sitemap, robots policy, Open Graph and
+  RSS/Atom feeds.
+- [ ] Add structured logs, metrics, tracing, readiness checks, alert thresholds
+  and a documented incident/runbook workflow.
+- [ ] Add CI quality gates for race tests, fuzzing, dependency/SBOM scanning,
+  migration reconciliation, load tests and accessibility smoke checks.
+- [ ] Add privacy operations: account export, deletion/anonymization, retention
+  policy and documented KVKK/GDPR data-processing boundaries.
+
 ## Release gates
 
 1. No public listener on the application port; TLS terminates at the trusted proxy.

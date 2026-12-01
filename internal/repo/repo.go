@@ -24,6 +24,7 @@ type Repos struct {
 	Tags          *TagRepo
 	Polls         *PollRepo
 	Notifications *NotificationRepo
+	Conversations *ConversationRepo
 	reactionMu    sync.Mutex
 
 	// Hooks is the store.RebuildHooks set; the server passes it to
@@ -42,6 +43,7 @@ func New(s *store.Store) *Repos {
 		Tags:          &TagRepo{r: nil},
 		Polls:         &PollRepo{r: nil},
 		Notifications: &NotificationRepo{r: nil},
+		Conversations: &ConversationRepo{r: nil},
 	}
 	r.Nodes.r = r
 	r.Threads.r = r
@@ -50,6 +52,7 @@ func New(s *store.Store) *Repos {
 	r.Tags.r = r
 	r.Polls.r = r
 	r.Notifications.r = r
+	r.Conversations.r = r
 
 	hooks := store.NewRebuildHooks()
 	hooks.Set(store.TypeNode, r.Nodes.rebuildHook)
@@ -60,6 +63,7 @@ func New(s *store.Store) *Repos {
 	hooks.Set(store.TypeTag, r.Tags.rebuildHook)
 	hooks.Set(store.TypePollVote, r.Polls.rebuildVoteHook)
 	hooks.Set(store.TypeNotification, r.Notifications.rebuildHook)
+	hooks.Set(store.TypeConvMessage, r.Conversations.rebuildMessageHook)
 	r.Hooks = hooks
 	return r
 }
@@ -117,12 +121,18 @@ func userNotificationsIdx(id uint64) string { return fmt.Sprintf("%s:%d", IdxNot
 func userUnreadNotificationsIdx(id uint64) string {
 	return fmt.Sprintf("%s:%d", IdxUnreadNotifications, id)
 }
+func userConversationsIdx(id uint64) string { return fmt.Sprintf("idx:user_conversations:%d", id) }
+func conversationMessagesIdx(id uint64) string {
+	return fmt.Sprintf("idx:conversation_messages:%d", id)
+}
 func childrenOf(parent uint64) string { return fmt.Sprintf("%s:%d", IdxChildren, parent) }
 
-func keyNode(id uint64) string         { return fmt.Sprintf("node:%d", id) }
-func keyThread(id uint64) string       { return fmt.Sprintf("thread:%d", id) }
-func keyPost(id uint64) string         { return fmt.Sprintf("post:%d", id) }
-func keyNotification(id uint64) string { return fmt.Sprintf("notification:%d", id) }
+func keyNode(id uint64) string                { return fmt.Sprintf("node:%d", id) }
+func keyThread(id uint64) string              { return fmt.Sprintf("thread:%d", id) }
+func keyPost(id uint64) string                { return fmt.Sprintf("post:%d", id) }
+func keyNotification(id uint64) string        { return fmt.Sprintf("notification:%d", id) }
+func keyConversation(id uint64) string        { return fmt.Sprintf("conversation:%d", id) }
+func keyConversationMessage(id uint64) string { return fmt.Sprintf("conversation_message:%d", id) }
 func keyThreadUserState(threadID, userID uint64) string {
 	return fmt.Sprintf("thread_user:%d:%d", threadID, userID)
 }

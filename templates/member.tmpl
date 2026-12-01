@@ -10,6 +10,13 @@
     {{if .CanViewLastSeen}}<dt>{{.Locale.Text "members.last_seen"}}</dt><dd>{{if .ProfileHasLastSeen}}{{.Locale.Ago .ProfileLastSeen .Now}}{{else}}{{.Locale.Text "members.last_seen_unknown"}}{{end}}</dd>{{end}}
   </dl>
   {{if .Profile.Signature}}<p class="muted">{{.Profile.Signature}}</p>{{end}}
+  {{if and .Me (ne .Me.ID .Profile.ID)}}
+  <form method="post" action="/members/{{.Profile.ID}}/message-block">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{if .MessageBlocked}}<button class="btn" name="action" value="unblock">{{.Locale.Text "conversation.unblock"}}</button>
+    {{else}}<button class="btn" name="action" value="block">{{.Locale.Text "conversation.block"}}</button>{{end}}
+  </form>
+  {{end}}
 </section>
 {{if .CanSuspendUser}}<section class="panel">
   <form method="post" action="/members/{{.Profile.ID}}/moderate">

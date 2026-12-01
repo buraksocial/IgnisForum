@@ -15,13 +15,14 @@ import (
 // Registration / login errors. Login never distinguishes unknown-user from
 // wrong-password (ErrBadCredentials only) to keep the response a oracle-free.
 var (
-	ErrUsernameTaken = errors.New("auth: kullanıcı adı alınmış")
-	ErrEmailTaken    = errors.New("auth: bu e-posta zaten kayıtlı")
-	ErrBadUsername   = errors.New("auth: kullanıcı adı geçersiz")
-	ErrBadEmail      = errors.New("auth: e-posta geçersiz")
-	ErrShortPassword = errors.New("auth: şifre en az 8 karakter olmalı")
-	ErrUserBanned    = errors.New("auth: hesap etkin değil")
-	ErrNotFound      = errors.New("auth: kullanıcı yok")
+	ErrUsernameTaken   = errors.New("auth: kullanıcı adı alınmış")
+	ErrEmailTaken      = errors.New("auth: bu e-posta zaten kayıtlı")
+	ErrBadUsername     = errors.New("auth: kullanıcı adı geçersiz")
+	ErrBadEmail        = errors.New("auth: e-posta geçersiz")
+	ErrShortPassword   = errors.New("auth: şifre en az 8 karakter olmalı")
+	ErrUserBanned      = errors.New("auth: hesap etkin değil")
+	ErrNotFound        = errors.New("auth: kullanıcı yok")
+	ErrCurrentPassword = errors.New("auth: mevcut şifre hatalı")
 )
 
 // Re-exported group ids (canonical definition lives in perm, which owns the
@@ -258,6 +259,27 @@ func (u *UserRepo) SetPassword(id uint64, password string) error {
 	}
 	usr.PasswordHash = hash
 	usr.State = 0
+	return u.s.s.PutJSON(keyUser(id), usr)
+}
+
+// ChangePassword verifies the current credential before replacing it. Plaintext
+// passwords are never persisted or returned.
+func (u *UserRepo) ChangePassword(id uint64, current, next string) error {
+	if len(next) < 8 {
+		return ErrShortPassword
+	}
+	usr, ok := u.GetByID(id)
+	if !ok {
+		return ErrNotFound
+	}
+	if !u.s.VerifyPassword(current, usr.PasswordHash) {
+		return ErrCurrentPassword
+	}
+	hash, err := u.s.HashPassword(next)
+	if err != nil {
+		return err
+	}
+	usr.PasswordHash = hash
 	return u.s.s.PutJSON(keyUser(id), usr)
 }
 

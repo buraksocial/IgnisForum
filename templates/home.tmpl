@@ -2,6 +2,13 @@
 {{template "header" .}}
 <div class="home-grid">
   <div>
+    <div class="page-heading">
+      <div>
+        <h1>{{.Locale.Text "nav.forums"}}</h1>
+        <p class="page-lede">{{.Locale.Text "home.lede"}}</p>
+      </div>
+      {{if .Me}}<a class="btn btn-primary" href="/latest">{{.Locale.Text "home.latest_action"}}</a>{{else}}<a class="btn btn-primary" href="/register">{{.Locale.Text "home.join_action"}}</a>{{end}}
+    </div>
     {{range .PluginNotices}}<aside class="plugin-notice">{{.}}</aside>{{end}}
     {{if not .Cats}}
       <div class="empty">{{.Locale.Text "home.empty" "--seed"}}</div>
@@ -13,7 +20,7 @@
           {{range .Forums}}
           <tr class="forum-row">
             <td><div class="forum-main">
-              <div class="forum-icon">▤</div>
+              <div class="forum-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5.5h14v13H5zM8 9h8M8 12h8M8 15h5"/></svg></div>
               <div>
                 <a class="forum-title" href="/f/{{.ID}}">{{.Title}}</a>
                 {{if .Description}}<div class="forum-desc">{{.Description}}</div>{{end}}
