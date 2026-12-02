@@ -64,6 +64,34 @@ func TestConversationBlockingAndDrafts(t *testing.T) {
 	assertContent(a, path, "unblocked reply", true)
 }
 
+func TestRevokeAllSessionsRoutePreservesCurrentSession(t *testing.T) {
+	ts, s, _, authSvc, _ := newTestServerWithDeps(t, Deps{PreviewLocale: "en"})
+	client := register(t, ts, "session_revoke_all")
+	users := auth.NewUserRepo(authSvc, auth.NewRateLimiter(s))
+	user, ok := users.ByName("session_revoke_all")
+	if !ok {
+		t.Fatal("registered user not found")
+	}
+	other, err := authSvc.CreateSession(user.ID, true, "198.51.100.22")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := ts.URL + "/account/sessions"
+	csrf := mustFindCSRF(t, client, page)
+	resp := formPost(t, client, ts.URL+"/account/sessions/revoke-all", url.Values{"csrf": {csrf}})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("revoke-all status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	if authSvc.GetSession(other.SID) != nil {
+		t.Fatal("other session remains active")
+	}
+	code, body, _ := getBody(t, client, page)
+	if code != http.StatusOK || !strings.Contains(body, "This device") {
+		t.Fatalf("current session was not retained: status=%d", code)
+	}
+}
+
 func TestConversationPagesAndUnreadNotification(t *testing.T) {
 	ts, s, repos, authSvc, _ := newTestServerWithDeps(t, Deps{PreviewLocale: "en"})
 	sender := register(t, ts, "pm_sender")

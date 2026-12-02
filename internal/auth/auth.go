@@ -251,9 +251,16 @@ func (a *Service) RevokeSession(userID uint64, member string) bool {
 
 // RevokeOtherSessions removes every session belonging to the user except keep.
 func (a *Service) RevokeOtherSessions(userID uint64, keep string) {
-	for _, sess := range a.ListSessions(userID, 1000) {
-		if sess.SID != keep {
-			a.DestroySession(sess.SID)
+	for {
+		removed := 0
+		for _, sess := range a.ListSessions(userID, 50) {
+			if sess.SID != keep {
+				a.DestroySession(sess.SID)
+				removed++
+			}
+		}
+		if removed == 0 {
+			return
 		}
 	}
 }

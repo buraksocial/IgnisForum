@@ -121,12 +121,14 @@ tracked separately so feature work is not confused with cutover readiness.
   pluggable delivery provider; never reveal whether an account exists.
 - [ ] Add verified-email state, verification tokens, resend throttling and
   configurable registration verification policy.
-- [ ] Add account security settings: active sessions, revoke-one, revoke-all,
-  login history and optional administrator-enforced 2FA.
+- [ ] Add account security settings: login history and optional
+  administrator-enforced 2FA.
 - [x] Add authenticated password change with current-password verification,
   Argon2id rehashing, CSRF protection and a per-user rate limit.
 - [x] Add active-session listing and per-session revocation with opaque
   persisted indexes, CSRF protection and privacy-safe IP digests.
+- [x] Add revoke-all-other-sessions while preserving the current session,
+  protected by CSRF and a dedicated rate limit.
 - [x] Add member-controlled private-message blocking in both directions for
   new conversations and replies, without removing existing message history.
 - [x] Save or discard private drafts for new messages and replies. Keep drafts

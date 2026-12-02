@@ -183,6 +183,27 @@ func TestSessionListingAndRevocation(t *testing.T) {
 	}
 }
 
+func TestRevokeOtherSessionsKeepsCurrentAcrossLargeSessionSet(t *testing.T) {
+	s := openStore(t)
+	a := NewService(s)
+	keep, err := a.CreateSession(77, true, "203.0.113.77")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 75; i++ {
+		if _, err := a.CreateSession(77, false, "203.0.113.1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.RevokeOtherSessions(77, keep.SID)
+	if a.GetSession(keep.SID) == nil {
+		t.Fatal("current session was revoked")
+	}
+	if got := len(a.ListSessions(77, 50)); got != 1 {
+		t.Fatalf("remaining sessions = %d, want 1", got)
+	}
+}
+
 // TestRegisterLogin walks the happy path + every uniqueness/policy error.
 func TestRegisterLogin(t *testing.T) {
 	s := openStore(t)

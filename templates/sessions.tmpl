@@ -1,6 +1,6 @@
 {{define "sessions"}}
 {{template "header" .}}
-<section class="page-heading"><div><p class="eyebrow">{{.Locale.Text "account.security_kicker"}}</p><h1>{{.Locale.Text "account.sessions_title"}}</h1><p class="page-lede">{{.Locale.Text "account.sessions_lede"}}</p></div><a class="btn" href="/account/password">{{.Locale.Text "account.password_title"}}</a></section>
+<section class="page-heading"><div><p class="eyebrow">{{.Locale.Text "account.security_kicker"}}</p><h1>{{.Locale.Text "account.sessions_title"}}</h1><p class="page-lede">{{.Locale.Text "account.sessions_lede"}}</p></div><div class="auth-actions"><a class="btn" href="/account/password">{{.Locale.Text "account.password_title"}}</a><form method="post" action="/account/sessions/revoke-all"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn" type="submit">{{.Locale.Text "account.session_revoke_all"}}</button></form></div></section>
 <div class="session-list">
 {{if not .Sessions}}<div class="panel"><p class="muted">{{.Locale.Text "account.sessions_empty"}}</p></div>{{end}}
 {{range .Sessions}}

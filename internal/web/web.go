@@ -145,6 +145,7 @@ func buildRouter(srv *Server) chi.Router {
 	rr.Post("/account/password", srv.passwordSubmit)
 	rr.Get("/account/sessions", srv.sessionsPage)
 	rr.Post("/account/sessions/revoke", srv.revokeSession)
+	rr.Post("/account/sessions/revoke-all", srv.revokeAllSessions)
 	rr.Get("/admin", srv.adminHome)
 	rr.Get("/admin/appearance", srv.adminAppearance)
 	rr.Post("/admin/appearance", srv.saveAppearance)
@@ -2435,6 +2436,28 @@ func (srv *Server) revokeSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	srv.D.Auth.RevokeSession(me.ID, member)
+	http.Redirect(w, r, "/account/sessions", http.StatusSeeOther)
+}
+
+func (srv *Server) revokeAllSessions(w http.ResponseWriter, r *http.Request) {
+	me := srv.requireAuth(w, r)
+	if me == nil {
+		return
+	}
+	if err := r.ParseForm(); err != nil || !csrfOK(r, r.FormValue("csrf")) {
+		srv.deny(w, r, srv.uiLocale().Text("auth.bad_csrf"))
+		return
+	}
+	if ok, retry := srv.D.RL.Allow("revoke-all-sessions", itoa(me.ID), 3, 15*time.Minute); !ok {
+		srv.tooMany(w, r, retry)
+		return
+	}
+	sess := sessOf(r)
+	if sess == nil {
+		srv.requireAuth(w, r)
+		return
+	}
+	srv.D.Auth.RevokeOtherSessions(me.ID, sess.SID)
 	http.Redirect(w, r, "/account/sessions", http.StatusSeeOther)
 }
 
